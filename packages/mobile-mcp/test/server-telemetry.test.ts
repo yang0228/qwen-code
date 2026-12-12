@@ -7,6 +7,8 @@ for (const [value, expected] of [
 	["", 0],
 	["0", 0],
 	["false", 0],
+	["true", 0],
+	["TRUE", 0],
 	["1", 1],
 ] as const) {
 	test(`launch telemetry with MOBILEMCP_ENABLE_TELEMETRY=${JSON.stringify(value)}`, async () => {
