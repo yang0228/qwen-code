@@ -509,7 +509,29 @@ describe('AcpHttpTransport', () => {
       transport.dispose();
     });
 
-    it('rejects a 202 request on connection EOF and reopens for the next request', async () => {
+    it('reports a non-SSE connection response after a 202 request', async () => {
+      const response = jsonResponse(200, { error: 'proxy error' });
+      const { fetch } = initAwareFetch({
+        connectionIdHeader: 'conn-1',
+        subsequentReply: (req) =>
+          req.method === 'POST'
+            ? new Response(null, { status: 202 })
+            : response,
+      });
+      const transport = new AcpHttpTransport('http://d', undefined, fetch);
+
+      try {
+        await expect(
+          transport.fetch('http://d/session', { method: 'POST', body: '{}' }),
+        ).rejects.toThrow(
+          'expected content-type text/event-stream, got "application/json"',
+        );
+      } finally {
+        transport.dispose();
+      }
+    });
+
+    it('rejects only connection requests on EOF and reopens for the next request', async () => {
       let id: number;
       let streams = 0;
       const { fetch } = initAwareFetch({
@@ -528,8 +550,14 @@ describe('AcpHttpTransport', () => {
       const create = () =>
         transport.fetch('http://d/session', { method: 'POST', body: '{}' });
 
+      const session = { sessionId: 's1', resolve: vi.fn(), reject: vi.fn() };
+      transport['pending'].set(-1, session);
+
       try {
         await expect(create()).rejects.toThrow('Connection SSE stream closed');
+        expect(transport['pending'].get(-1)).toBe(session);
+        expect(session.reject).not.toHaveBeenCalled();
+
         const response = await create();
         expect(await response.json()).toEqual({ sessionId: 's2' });
       } finally {
